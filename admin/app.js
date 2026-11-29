@@ -925,6 +925,8 @@
           var show = h('input', { type: 'checkbox' }); show.checked = !!Number(t.web_show);
           var wt = input('title', t.web_title, { placeholder: t.name }), wd = input('duration', t.web_duration, { placeholder: '2 days · 1 night' }), wl = select('level', ['', 'Easy', 'Moderate', 'Hard'], t.web_level);
           var ws = h('textarea', { rows: 3 }, t.web_summary || ''), wi = h('textarea', { rows: 2 }, t.web_included || '');
+          var wb = h('textarea', { rows: 3, placeholder: 'One thing per line, e.g.\nMosquito repellent\nComfortable shoes' }, t.web_bring || ''),
+            wo = h('textarea', { rows: 2, placeholder: 'e.g. Optional: we can arrange a Lao massage after the trek (not included in the price).' }, t.web_optional || '');
           var img = h('img', { class: 'tourphoto', alt: '' }); if (t.photo_url) img.src = t.photo_url; else img.hidden = true;
           var file = h('input', { type: 'file', accept: 'image/*' });
           file.addEventListener('change', function () {
@@ -943,13 +945,14 @@
             h('label', {}, show, ' Show on the website'),
             h('div', { class: 'grid', style: 'margin-top:8px' }, field('Title on the website', wt), field('Length', wd), field('Level', wl)),
             h('label', { class: 'f' }, 'Short description', ws), h('label', { class: 'f' }, 'Included', wi),
+            h('label', { class: 'f' }, 'What to bring (one thing per line)', wb), h('label', { class: 'f' }, 'Optional (shows under the plan as typed)', wo),
             h('div', { class: 'bar' }, img, field('Photo', file)),
             h('p', {}, h('button', { class: 'btn small', onclick: function () {
               saveWeb().then(function () { toast('Saved. The website shows it within a minute.'); }, function () {});
             } }, 'Save website details')));
           saveWeb = function () {
             if (show.checked && !(Number(t.price_usd) > 0)) { toast('Give the tour a price under Prices and settings first.', true); return Promise.reject(new Error('no price')); }
-            return api('tour_web', { code: t.code, show: show.checked, title: wt.value, duration: wd.value, level: wl.value, summary: ws.value, included: wi.value });
+            return api('tour_web', { code: t.code, show: show.checked, title: wt.value, duration: wd.value, level: wl.value, summary: ws.value, included: wi.value, bring: wb.value, optional: wo.value });
           };
         }
         main.appendChild(h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, t.code + ' · ' + t.name), web, dayBox,

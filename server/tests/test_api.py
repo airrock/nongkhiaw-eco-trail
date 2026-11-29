@@ -307,6 +307,13 @@ admin.ok('plan_save', tour='201', days=['Walk to the 100 waterfalls', ''], addon
 admin.ok('tour_web', code='201', show=True, title='1 day: 100 waterfalls', summary='A wet walk.', duration='1 day', level='Easy', included='Guide, lunch')
 wt = site(query='?config=1')[1]['tours']
 eq((len(wt), wt[0]['code'], wt[0]['title'], wt[0]['price'], wt[0]['days'], wt[0]['level'], wt[0]['photo']), (1, '201', '1 day: 100 waterfalls', 25, ['Walk to the 100 waterfalls'], 'Easy', ''), 'the ticked tour reaches the website with its days and price')
+eq((wt[0]['bring'], wt[0]['optional']), ('', ''), 'no What to bring / Optional until typed')
+# 0022: What to bring and Optional for a tour staff add
+admin.ok('tour_web', code='201', show=True, title='1 day: 100 waterfalls', summary='A wet walk.', duration='1 day', level='Easy', included='Guide, lunch',
+         bring='Shoes that can get wet\nSwimming suit', optional='Optional: SELFTEST massage after the walk (not included).')
+wt = site(query='?config=1')[1]['tours']
+eq((wt[0]['bring'], wt[0]['optional'], wt[0]['included']), ('Shoes that can get wet\nSwimming suit', 'Optional: SELFTEST massage after the walk (not included).', 'Guide, lunch'), '0022: What to bring and Optional reach the website')
+eq(sqlval("SELECT COUNT(*) FROM change_log WHERE table_name='tours' AND row_id='201' AND new_values LIKE '%web_bring%'") != '0', True, '0022: the change is logged')
 JPEG = '/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA='
 refused(admin.call('tour_photo', code='201', data='data:image/jpeg;base64,' + 'iVBORw0KGgo' * 20), 'a file that is not a JPEG is refused')
 refused(office.call('tour_photo', code='201', data=JPEG), 'office cannot upload a tour photo', 403)

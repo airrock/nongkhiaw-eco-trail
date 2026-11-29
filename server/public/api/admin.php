@@ -32,7 +32,8 @@ const FIELD_LABELS = ['tour_date' => 'Tour date', 'tour' => 'Tour code', 'tour_n
   'vehicle_to_lpb' => 'Vehicle to Luang Prabang', 'transport_remark' => 'Transport remark', 'pickup_time' => 'Pickup time', 'return_time' => 'Time back', 'viewpoint' => 'Viewpoint',
   'addon_package' => 'Additional package', 'first_name' => 'First name', 'last_name' => 'Last name', 'full_name' => 'Full name', 'country' => 'Nationality', 'gender' => 'Gender',
   'passport_no' => 'Passport no', 'passport_issued' => 'Passport issued', 'passport_expires' => 'Passport expires', 'food' => 'Food', 'food_note' => 'Food request', 'pickup_place' => 'Pickup place',
-  'pickup_map' => 'Pickup map', 'web_title' => 'Title', 'web_summary' => 'Description', 'web_duration' => 'Length', 'web_included' => 'Included'];
+  'pickup_map' => 'Pickup map', 'web_title' => 'Title', 'web_summary' => 'Description', 'web_duration' => 'Length', 'web_included' => 'Included',
+  'web_bring' => 'What to bring', 'web_optional' => 'Optional'];
 // Each typed value must fit its column: a clear message names the field instead of a server error.
 function check_value(string $table, string $f, $v) {
   static $cols = [];
@@ -357,9 +358,10 @@ try {
       $code = clean($in['code'] ?? '', 5);
       if (!val('SELECT 1 FROM tours WHERE code = ?', [$code])) throw new Refused('Unknown tour.');
       if (!in_array($in['level'] ?? '', ['', 'Easy', 'Moderate', 'Hard'], true)) throw new Refused('Unknown level.');
-      update_row('tours', 'code = ?', [$code], ['web_show', 'web_title', 'web_summary', 'web_duration', 'web_level', 'web_included'],
+      update_row('tours', 'code = ?', [$code], ['web_show', 'web_title', 'web_summary', 'web_duration', 'web_level', 'web_included', 'web_bring', 'web_optional'],
         ['web_show' => !empty($in['show']), 'web_title' => clean($in['title'] ?? '', 160), 'web_summary' => clean($in['summary'] ?? '', 1000),
-         'web_duration' => clean($in['duration'] ?? '', 60), 'web_level' => (string) ($in['level'] ?? ''), 'web_included' => clean($in['included'] ?? '', 1000)], $code, $user);
+         'web_duration' => clean($in['duration'] ?? '', 60), 'web_level' => (string) ($in['level'] ?? ''), 'web_included' => clean($in['included'] ?? '', 1000),
+         'web_bring' => clean($in['bring'] ?? '', 1000), 'web_optional' => clean($in['optional'] ?? '', 1000)], $code, $user);
       out(['ok' => true]);
     }
     // The tour's photo: the dashboard sends a JPEG it has already made smaller. Only a real JPEG is kept, under a name made here.

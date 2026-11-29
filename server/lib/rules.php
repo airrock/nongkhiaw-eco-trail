@@ -239,7 +239,8 @@ function config_json(): array {
   $tours = [];
   foreach (all("SELECT * FROM tours WHERE web_show = 1 AND price_usd > 0 AND code NOT IN ('101','102','103','001') ORDER BY sort, code") as $r) {
     $tours[] = ['code' => $r['code'], 'name' => $r['name'], 'title' => $r['web_title'] ?: $r['name'], 'summary' => $r['web_summary'], 'duration' => $r['web_duration'],
-      'level' => $r['web_level'], 'included' => $r['web_included'], 'photo' => $r['web_photo'] !== '' ? upload_url($r['web_photo']) : '', 'price' => (float) $r['price_usd'],
+      'level' => $r['web_level'], 'included' => $r['web_included'], 'bring' => $r['web_bring'], 'optional' => $r['web_optional'],
+      'photo' => $r['web_photo'] !== '' ? upload_url($r['web_photo']) : '', 'price' => (float) $r['price_usd'],
       'days' => array_column(all('SELECT plan FROM tour_days WHERE tour = ? ORDER BY day', [$r['code']]), 'plan')];
   }
   return ['content' => (object) $content, 'prices' => (object) $prices, 'tours' => $tours, 'contact' => (object) contact_json()] + site_photos_json() + [

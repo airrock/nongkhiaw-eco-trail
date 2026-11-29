@@ -135,15 +135,25 @@
       num.setAttribute('data-price', code); per.setAttribute('data-i18n', 'per_person'); book.href = '#booking-form'; book.setAttribute('data-tour', code); book.setAttribute('data-i18n', 'book_this');
       bindTourLink(book); left.appendChild(num); left.appendChild(per); pr.appendChild(left); pr.appendChild(book); body.appendChild(pr);
       var days = Array.isArray(x.days) ? x.days.filter(function (d) { return String(d || '').trim(); }) : [];
-      if (days.length || x.included) {
+      var bring = String(x.bring || '').split(/\r?\n/).map(function (b) { return b.trim(); }).filter(Boolean), optional = String(x.optional || '').trim();
+      if (days.length || x.included || bring.length || optional) {
         var plan = el('details', 'plan'), sum = el('summary', '', 'See the plan'); sum.setAttribute('data-i18n', 'see_plan'); plan.appendChild(sum);
         days.forEach(function (d, i) {
           var row = el('div', 'day'); row.appendChild(el('span', 'daychip', (t('d1l') || 'Day 1').replace(/\d+/, String(i + 1)))); row.appendChild(el('p', '', String(d))); plan.appendChild(row);
         });
+        var lists = el('div', 'lists');
         if (x.included) {
-          var lists = el('div', 'lists'), list = el('div', 'list'), hh = el('h4', '', 'Included'); hh.setAttribute('data-i18n', 'inc_h');
-          list.appendChild(hh); list.appendChild(el('p', '', String(x.included))); lists.appendChild(list); plan.appendChild(lists);
+          var list = el('div', 'list'), hh = el('h4', '', 'Included'); hh.setAttribute('data-i18n', 'inc_h');
+          list.appendChild(hh); list.appendChild(el('p', '', String(x.included))); lists.appendChild(list);
         }
+        if (bring.length) {   // one thing per line in the dashboard: one line is a sentence, more lines a list (like the built-in tours)
+          var bl = el('div', 'list'), bh = el('h4', '', t('bring_h') || 'What to bring'); bh.setAttribute('data-i18n', 'bring_h'); bl.appendChild(bh);
+          if (bring.length === 1) bl.appendChild(el('p', '', bring[0]));
+          else { var ul = el('ul'); bring.forEach(function (b) { ul.appendChild(el('li', '', b)); }); bl.appendChild(ul); }
+          lists.appendChild(bl);
+        }
+        if (lists.children.length) plan.appendChild(lists);
+        if (optional) plan.appendChild(el('p', 'pnote', optional));
         body.appendChild(plan);
       }
       card.appendChild(body); grid.appendChild(card);

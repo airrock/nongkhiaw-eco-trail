@@ -189,7 +189,7 @@
     });
   }
 
-  var SOCIAL = ['instagram', 'facebook', 'youtube'];   // the links at the bottom of the page, in this order
+  var SOCIAL = ['instagram', 'facebook', 'youtube', 'tiktok'];   // the links at the bottom of the page, in this order
   function applyContact() {
     var digits = waDigits();
     $$('a[href^="https://wa.me/"]').forEach(function (a) { a.setAttribute('href', a.getAttribute('href').replace(/^https:\/\/wa\.me\/\d+/, 'https://wa.me/' + digits)); });

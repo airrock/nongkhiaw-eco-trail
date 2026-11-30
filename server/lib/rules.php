@@ -250,7 +250,8 @@ function config_json(): array {
 // The website's Contact section (sheet 0020), edited in Website > Website contact: setting key => what the website shows today.
 // The website reads them from its config; an empty value takes that line off the website (WhatsApp cannot be empty).
 const CONTACT_KEYS = ['contact_whatsapp', 'contact_instagram', 'contact_instagram_link', 'contact_email', 'contact_facebook', 'contact_facebook_link',
-  'contact_youtube', 'contact_youtube_link', 'contact_website', 'contact_website_link', 'contact_map_link'];
+  'contact_youtube', 'contact_youtube_link', 'contact_tiktok', 'contact_tiktok_link', 'contact_tiktok2', 'contact_tiktok2_link',
+  'contact_website', 'contact_website_link', 'contact_map_link'];
 // Why a contact value cannot be saved ('' = fine).
 function contact_problem(string $k, string $v): string {
   if ($k === 'contact_whatsapp') {

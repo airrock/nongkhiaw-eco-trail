@@ -290,6 +290,15 @@ office.ok('guide_save', date='2030-02-01', tour='102', guide='')
 eq(sqlval('SELECT COUNT(*) FROM day_guides'), '0', 'an emptied guide is removed')
 l = office.ok('lunch_report', date='2030-02-01')
 eq((l['rows'][0]['no'], l['rows'][0]['receipt_no'], l['rows'][0]['food'], l['rows'][0]['day']), (1, '000001', 'Vegan', '2030-02-01'), 'kitchen report: receipt number, food type and date')
+# 0023: daily lists for a range of days
+dl = office.ok('daily_lists', **{'from': '2030-02-03', 'to': '2030-01-31'})
+eq(([d['date'] for d in dl['days']], dl['from'], dl['to']), (['2030-01-31', '2030-02-01', '2030-02-02', '2030-02-03'], '2030-01-31', '2030-02-03'), '0023: one entry per day, the dates put in order')
+d1 = [d for d in dl['days'] if d['date'] == '2030-02-01'][0]
+eq((d1['tour'], d1['trip'], d1['guide'], d1['lunch']), (office.ok('tour_report', date='2030-02-01'), office.ok('trip_sheet', date='2030-02-01'), office.ok('guide_report', date='2030-02-01'), office.ok('lunch_report', date='2030-02-01')),
+   '0023: each day holds the same lists as the one-day reports')
+eq(dl['collect'], office.ok('collect_report', **{'from': '2030-01-31', 'to': '2030-02-03'}), '0023: collect on arrival for the whole range')
+eq(len(office.ok('daily_lists', **{'from': '2030-02-01'})['days']), 1, '0023: no end date = one day')
+refused(office.call('daily_lists', **{'from': '2030-01-01', 'to': '2030-06-01'}), '0023: at most 3 months at a time')
 
 admin.ok('booking_save', id='SELFTEST-A1', fields={'status': 'No-show'})
 eq((office.ok('trip_sheet', date='2030-02-01')['rows'], office.ok('tour_report', date='2030-02-01')['rows'], office.ok('lunch_report', date='2030-02-01')['rows'],
@@ -568,6 +577,8 @@ eq([r['food'] for r in admin.ok('tour_report', date=D)['rows'] if r['booking_id'
 # 0020: the website's contact section from the dashboard
 refused(office.call('settings_save', settings={'contact_email': 'a@b.co'}), 'office cannot change the website contact', 403)
 c = site(query='?config=1')[1]['contact']
+eq((len(c), c['tiktok'], c['tiktok_link'], c['tiktok2'], c['tiktok2_link']), (15, '@noy.nongkhiaw', 'https://www.tiktok.com/@noy.nongkhiaw', '@nongkhiawlaos', 'https://www.tiktok.com/@nongkhiawlaos'), '0020: the two TikTok accounts in the config')
+refused(admin.call('settings_save', settings={'contact_tiktok_link': 'tiktok.com/@x'}), 'a TikTok link must start with https://')
 eq((c['whatsapp'], c['instagram'], c['email'], c['map_link'].startswith('https://www.google.com/maps')), ('+856 20 5897 5057', '@noynongkhiaw', 'nongkhiawlaos@gmail.com', True), 'config: contact as the website shows it today')
 refused(admin.call('settings_save', settings={'contact_whatsapp': ''}), 'WhatsApp cannot be empty')
 refused(admin.call('settings_save', settings={'contact_whatsapp': 'call us'}), 'WhatsApp must be a number')

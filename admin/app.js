@@ -773,10 +773,10 @@
   }
   function download(blob, file) { var a = h('a', { href: URL.createObjectURL(blob), download: file }); document.body.appendChild(a); a.click(); a.remove(); }
   // cols: [[header, key or function(row), 'num'?], ...]; foot: extra rows (arrays) written under the table in the Excel file.
-  function table(cols, rows, name, foot, title) {
+  function table(cols, rows, name, foot, title, empty) {
     var cell = function (c, r) { var v = typeof c[1] === 'function' ? c[1](r) : r[c[1]]; return v === null || v === undefined ? '' : v; };
     var wrap = h('div', {});
-    if (!rows.length) { wrap.appendChild(h('p', { class: 'muted' }, 'Nothing for this date.')); return wrap; }
+    if (!rows.length) { wrap.appendChild(h('p', { class: 'muted' }, empty || 'Nothing for this date.')); return wrap; }
     wrap.appendChild(h('div', { class: 'scroll' }, h('table', {}, h('tr', {}, cols.map(function (c) { return h('th', { class: c[2] || '' }, c[0]); })),
       rows.map(function (r) { return h('tr', {}, cols.map(function (c) { var v = cell(c, r); return h('td', { class: c[2] || '' }, c[2] === 'num' && v !== '' ? money(v, c[3] || 0) : v); })); }))));
     wrap.appendChild(h('p', { class: 'noprint' }, h('button', { class: 'btn ghost small', onclick: function () {
@@ -797,72 +797,97 @@
   function tomorrow() { return new Date(Date.now() + 31 * 3600 * 1000).toISOString().slice(0, 10); }   // tomorrow in Laos (UTC+7)
   function openBooking(id) { return h('button', { class: 'btn ghost small', onclick: function () { state.tab = 'booking'; state.id = id; render(); } }, id); }
 
-  /* ---------- daily lists: guide, lunch, collect on arrival ---------- */
+  /* ---------- daily lists: tour report, trip sheet, guide report, food report, collect on arrival ---------- */
+  // One day, or a range of days (sheet 0023): with a range every list joins the days, with a Date column, and its totals are for the whole range.
   function viewReports(main) {
-    var date = input('date', picked('reportDate'), { type: 'date' }), body = h('div', {});
+    var keep = state.reportDate && state.reportDate.on === laoToday() ? state.reportDate : null;
+    var date = input('date', picked('reportDate'), { type: 'date' }), to = input('to', keep && keep.to || '', { type: 'date' }), body = h('div', {});
     var run = 0;
     function load() {
-      var mine = ++run, stale = function () { if (mine !== run) throw new Error('stale'); };
+      var mine = ++run;
       if (!date.value) { date.value = picked('reportDate'); }   // an emptied date goes back to the last one shown
-      state.reportDate = { value: date.value, on: laoToday() }; body.textContent = '';
-      api('tour_report', { date: date.value }).then(function (tr) {
-        stale();
-        var short = day(tr.date).slice(0, 5).replace('/', '.');
-        var lineText = function (l, guide) { return l.label + ' – ' + l.pax + ' pax' + (guide ? ' · Guide ' + guide : ''); };
-        var guides = tr.lines.map(function (l) {
-          if (l.total) return h('div', { class: 'bar', style: 'margin:4px 0' }, h('strong', {}, l.label + ' – ', h('span', { class: 'red' }, l.pax + ' pax')));
-          var g = input('guide', l.guide, { placeholder: 'Guide (type the name)', style: 'max-width:240px' });
-          g.addEventListener('change', function () { l.guide = g.value.trim(); api('guide_save', { date: tr.date, tour: l.tour, guide: g.value }).then(function () { toast('Guide saved'); }, function () {}); });
-          return h('div', { class: 'bar', style: 'margin:4px 0' }, h('strong', { style: 'flex:1 1 260px' }, l.label + ' – ', h('span', { class: 'red' }, l.pax + ' pax')), g);
-        });
-        var cols = [['No', 'no'], ['Booking ID', 'booking_id'], ['Package', function (r) { return 'Package ' + r.tour; }], ['Receipt No', 'receipt_no'], ['Name', 'name'], ['Pax', 'pax'], ['Food type', function (r) { return r.alert ? h('span', { class: 'red' }, r.food) : r.food; }], ['Guest note', 'note']];
-        body.appendChild(h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Tour report for the team · tour date ' + day(tr.date) + ' (' + tr.pax + ' pax starting)'),
-          table(cols, tr.rows, short + ' Tour', function () { return tr.lines.map(function (l) { return ['', '', '', '', lineText(l, l.guide)]; }); }, 'Tour date ' + day(tr.date)),
-          tr.rows.length ? h('div', {}, guides, h('p', { class: 'noprint' }, h('button', { class: 'btn ghost small', onclick: function () {
-            copyText('Tour date ' + day(tr.date) + '\n' + tr.lines.map(function (l) { return lineText(l, l.guide); }).join('\n') + '\n\n' +
-              tr.rows.map(function (r) { return r.no + '. ' + r.name + ' · Package ' + r.tour + ' · ' + r.food + (r.note ? ' (' + r.note + ')' : ''); }).join('\n'), 'Report copied');
-          } }, 'Copy as a message for the team'))) : null));
-        return api('trip_sheet', { date: date.value });
-      }).then(function (t) {
-        stale();
-        var food = Object.keys(t.food).map(function (k) { return k + ' ' + t.food[k]; }).join(' · ');
-        body.appendChild(h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Trip sheet · ' + day(t.date) + ' (' + t.travellers + ' travellers starting a tour)'),
-          t.rows.length ? h('div', { class: 'kpis' }, kpi('Bookings', t.bookings), kpi('Travellers', t.travellers), kpi('Taking the minivan', t.riders), kpi('Food', food || '-'),
-            kpi('Tours still to collect', '$' + money(t.tour_due_usd, 2)), kpi('Minivan, kip', money(t.transfer_kip)), kpi('Lunches before the tour starts, kip', money(t.lunch_kip))) : null,
-          table([['Tour', 'tour'], ['Name', 'full_name'], ['Country', 'country'], ['Gender', 'gender'], ['Food', function (r) { return r.food || 'Regular'; }], ['Lunch before the tour starts', 'lunch'],
-            ['Pickup place', 'pickup_place'], ['Pickup map', 'pickup_map'], ['Booking ID', 'booking_id'], ['Receipt No', 'receipt_no']], t.rows, 'trip-sheet-' + t.date)));
-        return api('guide_report', { date: date.value });
-      }).then(function (g) {
-        stale();
-        body.appendChild(h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Guide report · ' + day(g.date) + ' (' + g.pax + ' guests on tour)'),
-          table([['Receipt', 'receipt_no'], ['Booking', 'booking_id'], ['Contact', 'contact'], ['Guests', 'names'], ['Pax', 'pax', 'num'], ['Package', 'package'], ['Day', 'day'],
-            ['Plan for the day', 'plan'], ['Viewpoint', 'viewpoint'], ['Additional package', 'addon'], ['Add. package date', function (r) { return day(r.addon_date); }], ['Food', 'food'],
-            ['Pickup date', function (r) { return day(r.pickup_date); }], ['Tour starts', function (r) { return day(r.tour_date); }], ['Pick-up location', 'pickups'],
-            ['Departure', function (r) { return day(r.return_date); }], ['WhatsApp', 'whatsapp'], ['Notes', 'notes']], g.rows, 'guide-report-' + g.date)));
-        return api('lunch_report', { date: date.value });
-      }).then(function (l) {
-        stale();
-        var dishes = Object.keys(l.dishes).map(function (k) { return k + ' x' + l.dishes[k]; }).join(' · ');
-        var shortL = day(l.date).slice(0, 5).replace('/', '.');
-        body.appendChild(h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, shortL + ' Food report · for the kitchen'),
-          l.rows.length ? h('p', {}, h('strong', {}, dishes), ' · ' + money(l.total_kip) + ' kip') : null,
-          table([['No', 'no'], ['Booking ID', 'booking_id'], ['Package', function (r) { return 'Package ' + r.tour; }], ['Receipt No', 'receipt_no'], ['Name', 'name'], ['Food type', function (r) { return r.alert ? h('span', { class: 'red' }, r.food) : r.food; }],
-            ['Menu', 'item'], ['Qty', 'qty', 'num'], ['Date', function (r) { return day(r.day); }], ['Ready by', 'ready_by'], ['Special requests', 'special'], ['Price kip', 'kip', 'num']], l.rows, shortL + ' Food report',
-            Object.keys(l.dishes).map(function (k) { return ['', '', '', '', '', '', k, l.dishes[k]]; })),
-          l.message ? h('div', {}, h('h3', {}, 'Message for the kitchen'), h('pre', { style: 'white-space:pre-wrap;font:inherit' }, l.message),
-            h('button', { class: 'btn ghost small', onclick: function () { copyText(l.message, 'Kitchen message copied'); } }, 'Copy message')) : null));
-        return api('collect_report', { from: date.value, to: date.value });
-      }).then(function (c) {
-        stale();
-        body.appendChild(h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Collect on arrival · ' + day(c.from)),
-          c.rows.length ? h('p', {}, h('strong', {}, 'To collect: $' + money(c.total.due_usd, 2) + ' = ' + money(c.total.due_kip) + ' kip'), ' from ' + c.total.pax + ' guests') : null,
-          table([['Booking', 'booking_id'], ['Receipt', 'receipt_no'], ['Tour', 'tour'], ['Name', 'name'], ['Pax', 'pax', 'num'], ['Tour USD', 'tour_usd', 'num', 2],
-            ['Lunch kip', 'lunch_kip', 'num'], ['Transport kip', 'transfer_kip', 'num'], ['Total USD', 'total_usd', 'num', 2], ['Paid USD', 'paid_usd', 'num', 2],
-            ['To collect USD', 'due_usd', 'num', 2], ['To collect kip', 'due_kip', 'num'], ['Status', 'status']], c.rows, 'collect-' + c.from)));
-      }, function () {});
+      var from = date.value, until = to.value && to.value !== date.value ? to.value : '';
+      if (until && until < from) { var x = from; from = until; until = x; date.value = from; to.value = until; }
+      if (!until) to.value = '';
+      state.reportDate = { value: from, to: until, on: laoToday() }; body.textContent = '';
+      api('daily_lists', { from: from, to: until || from }).then(function (r) { if (mine === run) show(r, !!until); }, function () {});   // an older answer that comes late is dropped
     }
-    date.addEventListener('change', load);
-    main.appendChild(h('div', { class: 'card noprint' }, h('div', { class: 'bar' }, h('h1', {}, 'Daily lists'), field('Date', date),
+    function show(r, range) {
+      var D = r.days, when = range ? day(r.from) + ' – ' + day(r.to) : day(r.from);
+      var dm = function (d) { return day(d).slice(0, 5).replace('/', '.'); }, tag = range ? dm(r.from) + '-' + dm(r.to) : dm(r.from), file = range ? r.from + '_' + r.to : r.from;
+      var none = range ? 'Nothing for these dates.' : 'Nothing for this date.';
+      var dateCol = range ? [['Date', function (x) { return day(x.date); }]] : [];
+      var join = function (key, renumber) {
+        var out = []; D.forEach(function (d) { d[key].rows.forEach(function (x) { out.push(Object.assign({ date: d.date }, x)); }); });
+        if (renumber && range) out.forEach(function (x, i) { x.no = i + 1; });
+        return out;
+      };
+      var sum = function (key, f) { return D.reduce(function (n, d) { return n + (Number(d[key][f]) || 0); }, 0); };
+      var merge = function (key, f) { var o = {}; D.forEach(function (d) { Object.keys(d[key][f]).forEach(function (k) { o[k] = (o[k] || 0) + Number(d[key][f][k]); }); }); return o; };
+
+      // tour report for the team, with the guide of each package and day
+      var lineText = function (l, guide) { return l.label + ' – ' + l.pax + ' pax' + (guide ? ' · Guide ' + guide : ''); };
+      var tourDays = D.filter(function (d) { return d.tour.rows.length; }), guides = [];
+      tourDays.forEach(function (d) {
+        if (range) guides.push(h('h3', { style: 'margin:12px 0 2px' }, 'Tour date ' + day(d.date)));
+        d.tour.lines.forEach(function (l) {
+          if (l.total) { guides.push(h('div', { class: 'bar', style: 'margin:4px 0' }, h('strong', {}, l.label + ' – ', h('span', { class: 'red' }, l.pax + ' pax')))); return; }
+          var g = input('guide', l.guide, { placeholder: 'Guide (type the name)', style: 'max-width:240px' });
+          g.addEventListener('change', function () { l.guide = g.value.trim(); api('guide_save', { date: d.tour.date, tour: l.tour, guide: g.value }).then(function () { toast('Guide saved'); }, function () {}); });
+          guides.push(h('div', { class: 'bar', style: 'margin:4px 0' }, h('strong', { style: 'flex:1 1 260px' }, l.label + ' – ', h('span', { class: 'red' }, l.pax + ' pax')), g));
+        });
+      });
+      var cols = [['No', 'no'], ['Booking ID', 'booking_id'], ['Package', function (x) { return 'Package ' + x.tour; }], ['Receipt No', 'receipt_no'], ['Name', 'name'], ['Pax', 'pax'], ['Food type', function (x) { return x.alert ? h('span', { class: 'red' }, x.food) : x.food; }], ['Guest note', 'note']];
+      var pad = range ? ['', '', '', '', ''] : ['', '', '', ''];
+      body.appendChild(h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Tour report for the team · tour date' + (range ? 's ' : ' ') + when + ' (' + sum('tour', 'pax') + ' pax starting)'),
+        table(dateCol.concat(cols), join('tour', true), tag + ' Tour', function () {
+          var foot = []; tourDays.forEach(function (d) { d.tour.lines.forEach(function (l) { foot.push(pad.concat([(range ? day(d.date) + ' · ' : '') + lineText(l, l.guide)])); }); }); return foot;
+        }, 'Tour date' + (range ? 's ' : ' ') + when, none),
+        tourDays.length ? h('div', {}, guides, h('p', { class: 'noprint' }, h('button', { class: 'btn ghost small', onclick: function () {
+          copyText(tourDays.map(function (d) {
+            return 'Tour date ' + day(d.date) + '\n' + d.tour.lines.map(function (l) { return lineText(l, l.guide); }).join('\n') + '\n\n' +
+              d.tour.rows.map(function (x) { return x.no + '. ' + x.name + ' · Package ' + x.tour + ' · ' + x.food + (x.note ? ' (' + x.note + ')' : ''); }).join('\n');
+          }).join('\n\n\n'), 'Report copied');
+        } }, 'Copy as a message for the team'))) : null));
+
+      // trip sheet
+      var tripRows = join('trip'), food = merge('trip', 'food');
+      var foodText = Object.keys(food).sort(function (a, b) { return food[b] - food[a]; }).map(function (k) { return k + ' ' + food[k]; }).join(' · ');
+      body.appendChild(h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Trip sheet · ' + when + ' (' + sum('trip', 'travellers') + ' travellers starting a tour)'),
+        tripRows.length ? h('div', { class: 'kpis' }, kpi('Bookings', sum('trip', 'bookings')), kpi('Travellers', sum('trip', 'travellers')), kpi('Taking the minivan', sum('trip', 'riders')), kpi('Food', foodText || '-'),
+          kpi('Tours still to collect', '$' + money(sum('trip', 'tour_due_usd'), 2)), kpi('Minivan, kip', money(sum('trip', 'transfer_kip'))), kpi('Lunches before the tour starts, kip', money(sum('trip', 'lunch_kip')))) : null,
+        table(dateCol.concat([['Tour', 'tour'], ['Name', 'full_name'], ['Country', 'country'], ['Gender', 'gender'], ['Food', function (x) { return x.food || 'Regular'; }], ['Lunch before the tour starts', 'lunch'],
+          ['Pickup place', 'pickup_place'], ['Pickup map', 'pickup_map'], ['Booking ID', 'booking_id'], ['Receipt No', 'receipt_no']]), tripRows, 'trip-sheet-' + file, null, null, none)));
+
+      // guide report (a guest on a tour of several days is on each of those days)
+      body.appendChild(h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Guide report · ' + when + (range ? '' : ' (' + sum('guide', 'pax') + ' guests on tour)')),
+        table(dateCol.concat([['Receipt', 'receipt_no'], ['Booking', 'booking_id'], ['Contact', 'contact'], ['Guests', 'names'], ['Pax', 'pax', 'num'], ['Package', 'package'], ['Day', 'day'],
+          ['Plan for the day', 'plan'], ['Viewpoint', 'viewpoint'], ['Additional package', 'addon'], ['Add. package date', function (x) { return day(x.addon_date); }], ['Food', 'food'],
+          ['Pickup date', function (x) { return day(x.pickup_date); }], ['Tour starts', function (x) { return day(x.tour_date); }], ['Pick-up location', 'pickups'],
+          ['Departure', function (x) { return day(x.return_date); }], ['WhatsApp', 'whatsapp'], ['Notes', 'notes']]), join('guide'), 'guide-report-' + file, null, null, none)));
+
+      // food report for the kitchen (its own Date column already)
+      var dishes = merge('lunch', 'dishes'), dishText = Object.keys(dishes).sort().map(function (k) { return k + ' x' + dishes[k]; }).join(' · ');
+      var lunchRows = join('lunch', true), message = D.map(function (d) { return d.lunch.message; }).filter(Boolean).join('\n\n');
+      body.appendChild(h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, tag + ' Food report · for the kitchen'),
+        lunchRows.length ? h('p', {}, h('strong', {}, dishText), ' · ' + money(sum('lunch', 'total_kip')) + ' kip') : null,
+        table([['No', 'no'], ['Booking ID', 'booking_id'], ['Package', function (x) { return 'Package ' + x.tour; }], ['Receipt No', 'receipt_no'], ['Name', 'name'], ['Food type', function (x) { return x.alert ? h('span', { class: 'red' }, x.food) : x.food; }],
+          ['Menu', 'item'], ['Qty', 'qty', 'num'], ['Date', function (x) { return day(x.day); }], ['Ready by', 'ready_by'], ['Special requests', 'special'], ['Price kip', 'kip', 'num']], lunchRows, tag + ' Food report',
+          Object.keys(dishes).sort().map(function (k) { return ['', '', '', '', '', '', k, dishes[k]]; }), null, none),
+        message ? h('div', {}, h('h3', {}, 'Message for the kitchen'), h('pre', { style: 'white-space:pre-wrap;font:inherit' }, message),
+          h('button', { class: 'btn ghost small', onclick: function () { copyText(message, 'Kitchen message copied'); } }, 'Copy message')) : null));
+
+      // collect on arrival
+      var c = r.collect;
+      body.appendChild(h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Collect on arrival · ' + when),
+        c.rows.length ? h('p', {}, h('strong', {}, 'To collect: $' + money(c.total.due_usd, 2) + ' = ' + money(c.total.due_kip) + ' kip'), ' from ' + c.total.pax + ' guests') : null,
+        table((range ? [['Arrives', function (x) { return day(x.arrive); }]] : []).concat([['Booking', 'booking_id'], ['Receipt', 'receipt_no'], ['Tour', 'tour'], ['Name', 'name'], ['Pax', 'pax', 'num'], ['Tour USD', 'tour_usd', 'num', 2],
+          ['Lunch kip', 'lunch_kip', 'num'], ['Transport kip', 'transfer_kip', 'num'], ['Total USD', 'total_usd', 'num', 2], ['Paid USD', 'paid_usd', 'num', 2],
+          ['To collect USD', 'due_usd', 'num', 2], ['To collect kip', 'due_kip', 'num'], ['Status', 'status']]), c.rows, 'collect-' + file, null, null, none)));
+    }
+    date.addEventListener('change', load); to.addEventListener('change', load);
+    main.appendChild(h('div', { class: 'card noprint' }, h('div', { class: 'bar' }, h('h1', {}, 'Daily lists'), field('Date (from)', date), field('To (empty = one day)', to),
+      h('button', { class: 'btn ghost', onclick: function () { to.value = ''; load(); } }, 'One day'),
       h('button', { class: 'btn ghost', onclick: function () { window.print(); } }, 'Print'))));
     main.appendChild(body); load();
   }
@@ -1062,10 +1087,12 @@
       ['Instagram (what the website shows)', 'contact_instagram', '@noynongkhiaw'], ['Instagram link', 'contact_instagram_link', 'https://www.instagram.com/…'],
       ['Facebook (what the website shows)', 'contact_facebook', 'Nong Khiaw Laos Eco Trail'], ['Facebook link', 'contact_facebook_link', 'https://www.facebook.com/…'],
       ['YouTube (what the website shows)', 'contact_youtube', '@NoyNongKhiaw'], ['YouTube link', 'contact_youtube_link', 'https://www.youtube.com/…'],
+      ['TikTok (what the website shows)', 'contact_tiktok', '@noy.nongkhiaw'], ['TikTok link', 'contact_tiktok_link', 'https://www.tiktok.com/@…'],
+      ['Second TikTok (what the website shows)', 'contact_tiktok2', '@nongkhiawlaos'], ['Second TikTok link', 'contact_tiktok2_link', 'https://www.tiktok.com/@…'],
       ['Website (what the website shows)', 'contact_website', 'nongkhiawlaos.com'], ['Website link', 'contact_website_link', 'https://nongkhiawlaos.com'],
       ['Location: "Open map" link', 'contact_map_link', 'https://maps.app.goo.gl/…']];
     var card = h('div', { class: 'card contact-card' }, h('h2', { style: 'margin-top:0' }, 'Website contact'),
-      h('p', { class: 'muted' }, 'The Contact part of the website (next to the booking form) and the Instagram, Facebook and YouTube links at the bottom of the page. A new WhatsApp number also changes every WhatsApp button on the website and the number the booking form sends to. Leave a line empty to take it off the website. Links start with https:// (copy them from the address bar). The place name ("Nong Khiaw, Laos") is in Website text below, part "10. Booking form & contact", because it is translated. The FAQ answer that gives the WhatsApp number follows the new number by itself. Changes appear on the website within a minute (on a phone, reload the page).'));
+      h('p', { class: 'muted' }, 'The Contact part of the website (next to the booking form) and the Instagram, Facebook, YouTube and TikTok links at the bottom of the page. A new WhatsApp number also changes every WhatsApp button on the website and the number the booking form sends to. Leave a line empty to take it off the website. Links start with https:// (copy them from the address bar). The place name ("Nong Khiaw, Laos") is in Website text below, part "10. Booking form & contact", because it is translated. The FAQ answer that gives the WhatsApp number follows the new number by itself. Changes appear on the website within a minute (on a phone, reload the page).'));
     var g = h('div', { class: 'grid' });
     card.appendChild(g);
     api('settings').then(function (d) {

@@ -505,6 +505,16 @@ try {
     }
     case 'guide_report': out(guide_report(date_or_null($in['date'] ?? null) ?? lao_today()));
     case 'lunch_report': out(lunch_report(date_or_null($in['date'] ?? null) ?? lao_today()));
+    // Daily lists for one day or for a range of days (sheet 0023): every list of each day, and Collect on arrival for the whole range.
+    case 'daily_lists': {
+      $from = date_or_null($in['from'] ?? null) ?? lao_today(); $to = date_or_null($in['to'] ?? null) ?? $from;
+      if ($to < $from) [$from, $to] = [$to, $from];
+      if ((new DateTime($from))->diff(new DateTime($to))->days > 92) throw new Refused('Pick at most 3 months at a time.');
+      $days = [];
+      for ($d = $from; $d <= $to; $d = (new DateTime($d))->modify('+1 day')->format('Y-m-d'))
+        $days[] = ['date' => $d, 'tour' => tour_report($d), 'trip' => trip_sheet($d), 'guide' => guide_report($d), 'lunch' => lunch_report($d)];
+      out(['from' => $from, 'to' => $to, 'days' => $days, 'collect' => collect_report($from, $to)]);
+    }
     case 'collect_report': {
       $from = date_or_null($in['from'] ?? null) ?? lao_today();
       out(collect_report($from, max($from, date_or_null($in['to'] ?? null) ?? $from)));
